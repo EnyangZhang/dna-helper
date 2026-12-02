@@ -1034,22 +1034,6 @@ class _BackgroundKeyboardSequenceAction(FocusGuardAction):
     background_input_sequence = True
 
 
-def _get_existing_scene_group(
-    context: Context, argv: CustomAction.RunArg
-) -> _SkillInputGroup | None:
-    task_id = _task_id(argv)
-    game_hwnd = _controller_hwnd(context)
-    if not game_hwnd or not _user32.IsWindow(game_hwnd):
-        return None
-    with _skill_input_group_lock:
-        group = _skill_input_groups.get(task_id)
-    if group is None or group.game_hwnd != game_hwnd or not _user32.IsWindow(
-        group.game_hwnd
-    ):
-        return None
-    return group
-
-
 def _send_foreground_scene_hold(hold_seconds: float) -> bool:
     succeeded = True
     down_attempted = False
@@ -1120,7 +1104,7 @@ def _send_background_scene_hold(hwnd: int, hold_seconds: float) -> bool:
 
 @AgentServer.custom_action("theatre_scene_mouse_hold")
 class TheatreSceneMouseHoldAction(CustomAction):
-    """Send the scene transition left-hold in current Theatre AFK group."""
+    """Send one foreground left-hold, restoring focus if this action took it."""
 
     _ALLOWED_NODES = {
         "TheatreAFKScene2MouseHold",
@@ -1145,19 +1129,30 @@ class TheatreSceneMouseHoldAction(CustomAction):
         if not isinstance(hold_ms, int) or hold_ms != 300:
             return CustomAction.RunResult(success=False)
 
+        restore_target = None
         try:
-            group = _get_existing_scene_group(context, argv)
-        except Exception:
-            return CustomAction.RunResult(success=False)
-        if group is None or group.background_key_input:
-            return CustomAction.RunResult(success=False)
-
-        hold_seconds = hold_ms / 1000
-        try:
-            activated = bool(_activate_game_for_skill(group.game_hwnd))
-            success = activated and _send_foreground_scene_hold(hold_seconds)
+            game_hwnd = _controller_hwnd(context)
+            if not game_hwnd or not _user32.IsWindow(game_hwnd):
+                return CustomAction.RunResult(success=False)
+            with _skill_input_group_lock:
+                group = _skill_input_groups.get(_task_id(argv))
+            if group is not None:
+                # Leave legacy foreground groups owned by their original finalizer.
+                if group.background_key_input or group.game_hwnd != game_hwnd:
+                    return CustomAction.RunResult(success=False)
+            else:
+                # Common profile closes its opening group before scene monitoring.
+                restore_target = _remember_restore_target(
+                    _foreground_window(), game_hwnd, keep_game_focused=True
+                )
+            success = _activate_game_for_skill(game_hwnd) and _send_foreground_scene_hold(
+                hold_ms / 1000
+            )
         except Exception:
             success = False
+        finally:
+            if restore_target is not None:
+                _restore_window_and_cursor(*restore_target)
         return CustomAction.RunResult(success=success)
 
 

@@ -74,8 +74,9 @@ class TheatreSceneMouseHoldActionTest(unittest.TestCase):
 
         self.assertIn(self.task_id, focus_restore._skill_input_groups)
 
-    def test_requires_existing_scene_group_and_game_handle(self) -> None:
+    def test_requires_valid_game_handle(self) -> None:
         with (
+            patch.object(focus_restore._user32, "IsWindow", return_value=False),
             patch.object(focus_restore, "_activate_game_for_skill") as activate,
             patch.object(focus_restore, "_send_foreground_mouse_button") as button,
         ):
@@ -84,6 +85,33 @@ class TheatreSceneMouseHoldActionTest(unittest.TestCase):
             )
             activate.assert_not_called()
             button.assert_not_called()
+
+    def test_after_opening_restore_each_scene_returns_to_current_window(self) -> None:
+        for up_ok in (True, False):
+            with self.subTest(up_ok=up_ok):
+                events = []
+                def record(*event):
+                    events.append(event)
+                    return True
+
+                with (
+                    patch.object(focus_restore._user32, "IsWindow", return_value=True),
+                    patch.object(focus_restore, "_foreground_window", return_value=404),
+                    patch.object(focus_restore, "_remember_restore_target", return_value=(404, (50, 60))) as remember,
+                    patch.object(focus_restore, "_activate_game_for_skill", side_effect=lambda hwnd: record("activate", hwnd)),
+                    patch.object(focus_restore, "_send_foreground_mouse_button", side_effect=lambda button, pressed: record(button, pressed) and (pressed or up_ok)),
+                    patch.object(focus_restore.time, "sleep", side_effect=lambda delay: record("wait", delay)),
+                    patch.object(focus_restore, "_restore_window_and_cursor", side_effect=lambda hwnd, point: record("restore", hwnd, point)),
+                ):
+                    result = focus_restore.TheatreSceneMouseHoldAction().run(self.context, self.argv)
+
+                remember.assert_called_once_with(404, self.group_hwnd, keep_game_focused=True)
+                expected = [("activate", self.group_hwnd), ("left", True), ("wait", 0.3), ("left", False)]
+                if not up_ok:
+                    expected.append(("left", False))
+                self.assertEqual(events, expected + [("restore", 404, (50, 60))])
+                self.assertEqual(result.success, up_ok)
+                self.assertNotIn(self.task_id, focus_restore._skill_input_groups)
 
     def test_foreground_scene_hold_uses_existing_group_and_preserves_snapshot(self) -> None:
         focus_restore._skill_input_groups[self.task_id] = focus_restore._SkillInputGroup(

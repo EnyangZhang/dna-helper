@@ -3,7 +3,7 @@
         {
             "name": "TheatreAFK",
             "label": "沉浸式戏剧挂机",
-            "description": "首次手动进入副本，连续3帧确认血条并等待3000ms后，执行选定方案的 W/D/F/Q 起手；伊薇每500ms按一次 E，伊薇（不持续 E）在每个副本依次识别场景2/3/4中心横幅或场景5顶部红色 Boss 条，各等待3000ms并在中心按住左键300ms一次。识别右下“前往”并完成3次快速点击后记为完成1次副本，残留重试不重复计数；每完成50次通知一次，三帧血条确认下一副本后重新允许计数。不设次数上限，不检测小地图或进行局内加速；未知中间页面保持等待。",
+            "description": "首次手动进入副本，连续3帧确认血条并等待3000ms后，执行选定方案的 W/D/F/Q 起手；伊薇每500ms按一次 E，通用挂机在起手结束后恢复原窗口，再依次识别场景2/3/4中心横幅或场景5顶部红色 Boss 条，各等待3000ms并按住左键300ms一次。识别右下“前往”并完成3次快速点击后记为完成1次副本，残留重试不重复计数；每完成50次通知一次，三帧血条确认下一副本后重新允许计数。不设次数上限，不检测小地图或进行局内加速；未知中间页面保持等待。",
             "entry": "TheatreAFKEntry",
             "option": [
                 "TheatreAFKCharacterProfile"
@@ -20,9 +20,49 @@
         "TheatreAFKCharacterProfile": {
             "type": "select",
             "label": "角色方案",
-            "description": "两个伊薇方案均使用前台真实输入，共用相同的 W/D/F/Q 起手与时间参数。伊薇在 Q 后每500ms按 E；伊薇（不持续 E）不再按 E，保留试炼换场景左键操作。整组操作在局外“前往”收尾或手动停止时恢复窗口与鼠标。",
+            "description": "两个方案均使用前台真实输入，共用相同的 W/D/F/Q 起手与时间参数。通用挂机在起手后恢复窗口与鼠标，不再按 E；试炼换场左键结束后也恢复。伊薇在 Q 后每500ms按 E，仍在“前往”收尾或停止任务时恢复。",
             "default_case": "CoinDefault",
             "cases": [
+                {
+                    "name": "YiweiNoE",
+                    "label": "通用挂机",
+                    "pipeline_override": {
+                        "TheatreAFKEntry": {
+                            "focus": {
+                                "Node.Action.Succeeded": {
+                                    "content": "[沉浸式戏剧挂机] 任务已启动，已选角色方案：通用挂机，正在等待战斗血条连续3帧确认。",
+                                    "display": [
+                                        "log"
+                                    ]
+                                }
+                            }
+                        },
+                        "TheatreAFKProfileEntry": {
+                            "next": [
+                                "TheatreAFKCombatSequence"
+                            ]
+                        },
+                        "TheatreAFKCombatSequence": {
+                            "focus": {
+                                "Node.Action.Succeeded": {
+                                    "content": "[沉浸式戏剧挂机] 角色方案「通用挂机」起手动作链已完成：等待3000ms → W长按1000ms → D长按1000ms → F → 200ms → F → 200ms → F → Q一次 → 等待1000ms；不再发送 E，开始监控试炼切换与局外“前往”。",
+                                    "display": [
+                                        "log"
+                                    ]
+                                }
+                            },
+                            "next": [
+                                "TheatreAFKOpeningFinalize"
+                            ]
+                        },
+                        "TheatreAFKInsideMonitor": {
+                            "next": [
+                                "TheatreAFKGo",
+                                "TheatreAFKWaitGo"
+                            ]
+                        }
+                    }
+                },
                 {
                     "name": "CoinDefault",
                     "label": "伊薇",
@@ -59,46 +99,6 @@
                             "next": [
                                 "TheatreAFKGo",
                                 "TheatreAFKPressE"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "YiweiNoE",
-                    "label": "伊薇（不持续 E）",
-                    "pipeline_override": {
-                        "TheatreAFKEntry": {
-                            "focus": {
-                                "Node.Action.Succeeded": {
-                                    "content": "[沉浸式戏剧挂机] 任务已启动，已选角色方案：伊薇（不持续 E），正在等待战斗血条连续3帧确认。",
-                                    "display": [
-                                        "log"
-                                    ]
-                                }
-                            }
-                        },
-                        "TheatreAFKProfileEntry": {
-                            "next": [
-                                "TheatreAFKCombatSequence"
-                            ]
-                        },
-                        "TheatreAFKCombatSequence": {
-                            "focus": {
-                                "Node.Action.Succeeded": {
-                                    "content": "[沉浸式戏剧挂机] 角色方案「伊薇（不持续 E）」起手动作链已完成：等待3000ms → W长按1000ms → D长按1000ms → F → 200ms → F → 200ms → F → Q一次 → 等待1000ms；不再发送 E，开始监控试炼切换与局外“前往”。",
-                                    "display": [
-                                        "log"
-                                    ]
-                                }
-                            },
-                            "next": [
-                                "TheatreAFKSceneMonitor2"
-                            ]
-                        },
-                        "TheatreAFKInsideMonitor": {
-                            "next": [
-                                "TheatreAFKGo",
-                                "TheatreAFKWaitGo"
                             ]
                         }
                     }

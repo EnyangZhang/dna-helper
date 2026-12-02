@@ -46,7 +46,7 @@ DNA Helper 由四层组成：
 | 调停挂机 | 自动循环 | 1–9999，默认 1 | 固定 W/左键/四 F/鼠标/右键/Z 输入 | 无 |
 | 狩月人之阶挂机 | 自动循环 | 1–9999，默认 1 | 三次左键蓄力/Q 起手后持续 E | 无 |
 | 钓鱼挂机 | 大世界钓鱼 | 1–9999，默认 120 | 提示驱动输入 | 无 |
-| 沉浸式戏剧挂机 | 首次手动入场，前往后循环 | 已完成副本累计数，无目标上限 | W/D/F/Q 起手，伊薇或伊薇（不持续 E）角色方案 | 无 |
+| 沉浸式戏剧挂机 | 首次手动入场，前往后循环 | 已完成副本累计数，无目标上限 | W/D/F/Q 起手，通用挂机或伊薇角色方案 | 无 |
 | 进度监控 | 无 | 无 | 无 | 无 |
 
 新建配置提供两个互斥用途的独立预设：
@@ -176,15 +176,15 @@ Agent 启动后由 `parent_watchdog.py` 使用 `OpenProcess(SYNCHRONIZE)` 持有
 | 皎皎币挂机 | 血条、目标小地图、继续挑战、确认选择 | 再次进行、扼守/无尽委托卡片、委托页开始挑战、Space 开始挑战；错误地图时使用放弃挑战和确定 |
 | 调停挂机 | 血条、固定 W/左键/四 F/鼠标/右键/Z 角色操作 | 再次进行、Space 开始挑战 |
 | 狩月人之阶挂机 | 血条、等待 3000ms 后执行三次左键蓄力/Q 起手、每 300ms 按一次 E | 左下“重新开始”；命中后停止输入，点击后直接等待血条 |
-| 沉浸式戏剧挂机 | 血条连续 3 帧确认、每副本一次 W/D/F/Q 起手；伊薇持续 E，伊薇（不持续 E）按场景 2–5 执行一次场景动作 | 仅“前往”；循环中优先检测，重开残留重试，未知页面安全等待 |
+| 沉浸式戏剧挂机 | 血条连续 3 帧确认、每副本一次 W/D/F/Q 起手；伊薇持续 E，通用挂机起手后恢复窗口并按场景 2–5 执行一次场景动作 | 仅“前往”；循环中优先检测，重开残留重试，未知页面安全等待 |
 
-沉浸式戏剧挂机已撤回入口的全局“前往”调试，公共首次入口严格为 `TheatreAFKEntry → TheatreAFKWaitCombatHud → TheatreAFKCombatHudFrame1 → TheatreAFKCombatHudFrame2 → TheatreAFKCombatHudReady → TheatreAFKProfileEntry → TheatreAFKCombatSequence`；随后默认 `CoinDefault`（“伊薇”）进入 `TheatreAFKInsideMonitor`，`YiweiNoE`（“伊薇（不持续 E）”）进入 `SceneMonitor2`。首次入口和血条确认不检测 Go；重开路径仅在观察并点击“前往”后可达。两者复用同一 W/D/F/Q 起手参数，只选择不同的起手后动作路由与日志，不复制链或覆盖输入后端。没有旧皎皎币链的可达出口，皎皎币本身不改；所有周期经过公共 `ProfileEntry`。
+沉浸式戏剧挂机已撤回入口的全局“前往”调试，公共首次入口严格为 `TheatreAFKEntry → TheatreAFKWaitCombatHud → TheatreAFKCombatHudFrame1 → TheatreAFKCombatHudFrame2 → TheatreAFKCombatHudReady → TheatreAFKProfileEntry → TheatreAFKCombatSequence`；随后默认 `CoinDefault`（“伊薇”）进入 `TheatreAFKInsideMonitor`，`YiweiNoE`（“通用挂机”，下拉第一项）经 `TheatreAFKOpeningFinalize` 进入 `SceneMonitor2`。两种 case 标识均保留，旧选择无需迁移。首次入口和血条确认不检测 Go；重开路径仅在观察并点击“前往”后可达。两者复用同一 W/D/F/Q 起手参数和输入后端。没有旧皎皎币链的可达出口，皎皎币本身不改；所有周期经过公共 `ProfileEntry`。
 
 起手使用 `input_sequence + skill_input_group: true`，显式步骤为：`delay 3000 → W↓ → delay 1000 → W↑ → D↓ → delay 1000 → D↑ → F → delay 200 → F → delay 200 → F → Q → delay 1000`，单位均为 ms，前台的 Q/F 均通过控制器完整 ClickKey 发送。起手节点三项框架时序为 0，3000ms 开局等待仍在整组操作内部。循环为 `InsideMonitor.next = [TheatreAFKGo, TheatreAFKPressE]`，每次先检测 Go，未命中才由 PressE 的单步 `input_sequence [{key_press:69}]` 发送一次 E；PressE 显式 `post_delay=500` 后返回 `InsideMonitor`，监控路由自身三项时序均为 0。E 不调用带逐次日志的公共 E 代理，不产生持续刷屏，Agent 不包含无限输入循环。起手和 E 复用同一个 task_id 的输入组，每次 E 不重新记忆恢复目标；两个方案始终使用前台输入组，不存在后台切换。
 
-不持续 E 分支由 `YiweiNoE` 覆盖为单调 `SceneMonitor2 → SceneMonitor3 → SceneMonitor4 → SceneMonitor5` 链；每个监控节点先检查 `Go`，再尝试当前及更高编号场景。命中后显式等待 3000ms，再调用既有输入组中的 `theatre_scene_mouse_hold` 左键长按 300ms，并转入下一编号或 `InsideMonitor`。等待期间不并发轮询 `Go`，只在延迟结束后优先检查；每个场景最多成功一次，缺失早期场景时不回放，未知场景不记录日志。默认方案的持续 E 路由不变。
+通用挂机在 Q 和既有 1000ms 等待之后，通过 `TheatreAFKOpeningFinalize` 调用 `skill_input_group_complete`，不发送输入或更新进度、不增加恢复等待。关闭起手组并尝试恢复窗口和鼠标后，进入单调的 `SceneMonitor2 → SceneMonitor3 → SceneMonitor4 → SceneMonitor5` 链；每个监控节点先检查 `Go`，再尝试当前及更高编号场景。命中后显式等待 3000ms，再调用 `theatre_scene_mouse_hold` 左键长按 300ms，并转入下一编号或 `InsideMonitor`。等待期间不并发轮询 `Go`，只在延迟结束后优先检查；每个场景最多成功一次，缺失早期场景时不回放，未知场景不记录日志。默认方案的持续 E 路由不变。
 
-`theatre_scene_mouse_hold` 只接受已有前台输入组，确认游戏前台后发送真实左键按下/抬起，不额外移动鼠标。意外的后台组安全拒绝，不投递后台鼠标消息；每场 3000ms 等待与 300ms 长按、抬起失败兜底保持不变。`Go` 仍使用 Maa 原生三连击。
+`theatre_scene_mouse_hold` 在起手组已关闭时使用独立的焦点恢复范围：校验游戏窗口，记录动作发生前的窗口与鼠标，激活游戏后执行左键按下／抬起，最后恢复，即使输入失败也执行恢复。游戏原本在前台时不切向旧窗口。若旧流程仍持有同窗口的前台组，则由原收尾保留恢复责任；意外的后台组或不匹配窗口安全拒绝。每场 3000ms 等待、300ms 长按及抬起失败兜底保持不变，无额外鼠标位移或后台鼠标消息。`Go` 仍使用 Maa 原生三连击；通用挂机无活动输入组时走原有的普通点击恢复分支。
 
 场景识别实现位于 `agent/theatre_scenes.py`：无每副本 Python 状态，使用缓存模板和有界 ROI；场景 2/3/4 使用文字及数字区分模板，场景 5 直接以原始 BGR 满血模板 `scene5.png` 做 `TM_SQDIFF_NORMED ≤ 0.05` 匹配，包含完整颜色及填充，不再使用红色区域、外框遮罩或残血回退，按最终试炼首次出现时满血的条件检测。所有坐标以包含游戏自绘标题栏的 `1280×720` 画面为基准，场景检测 ROI 为 `(500,220,330,100)`，Boss 检测 ROI 为 `(390,60,520,50)`；模板提取必须按原图和窗口偏移复现，不能重新缩放或扣除标题栏。测试夹具可保留更大的上下文裁剪，但不改变运行时检测 ROI。
 
@@ -192,7 +192,7 @@ Agent 启动后由 `parent_watchdog.py` 使用 `OpenProcess(SYNCHRONIZE)` 持有
 
 `TheatreAFKBackgroundInput` 已从任务选项及声明中删除，两种 profile 的起手和持续 E 均固定使用 `focus_guard_action`；profile 仍只覆盖日志与路由，不改变输入参数。校验器拒绝重新加入该后台选项或修改起手/E 的前台后端。
 
-回归覆盖两种 profile 的前台路由、旧后台选项不可用、旧动作入口也走前台、首个及后续副本动作参数一致、输入组保持到 Go 收尾、停止/失败清理，以及无 E 分支的场景操作、HUD 抖动和按钮残留不重放起手；其他任务图保持不变。
+回归覆盖两个方案的顺序和默认值、前台路由、旧后台选项不可用、首个及后续副本动作参数一致、通用挂机起手后关闭输入组及独立换场恢复、伊薇输入组保持到 Go 收尾、停止／失败清理，以及 HUD 抖动和按钮残留不重放起手；其他任务图保持不变。
 
 `TheatreBackgroundKeyboardSequenceAction` 的注册名仅保留为旧配置兼容入口：仍只接受戏剧起手/持续 E 的合法纯键盘序列，但固定转发给 `FocusGuardAction`，不再调用后台后端。残留的旧覆盖不能恢复后台发送；不读写驱离或钓鱼就绪状态，失败不重放起手。
 

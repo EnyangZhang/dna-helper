@@ -82,13 +82,15 @@ class TheatreScenePipelineTest(unittest.TestCase):
         self.assertEqual(runner.openings, 1)
         runner.step(hud=True); runner.step(hud=True); runner.step(hud=True)
         runner.step(); runner.step(); runner.step()
+        self.assertEqual(runner.current, "TheatreAFKOpeningFinalize")
+        runner.step()
         self.assertEqual(runner.current, "TheatreAFKSceneMonitor2")
         self.assertEqual(runner.openings, 2)
         self.detect(runner, 2); runner.step()
         self.assertEqual(runner.actions.count("TheatreAFKScene2MouseHold"), 2)
 
     def test_default_profile_never_reaches_scene_nodes(self) -> None:
-        scene_nodes = {name for name in self.pipeline if "Scene" in name}
+        scene_nodes = {name for name in self.pipeline if "Scene" in name} | {"TheatreAFKOpeningFinalize"}
         for background in ("No", "Yes"):
             current = reachable_nodes(selected_pipeline(self.pipeline, self.task, "CoinDefault", background))
             self.assertTrue(scene_nodes.isdisjoint(current))

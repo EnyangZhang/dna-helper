@@ -125,15 +125,15 @@ class TheatreAfkContractTest(unittest.TestCase):
         self.assertEqual(task["controller"], ["Win32-Foreground"])
         option = self.task["option"]["TheatreAFKCharacterProfile"]
         self.assertEqual(option["default_case"], "CoinDefault")
-        self.assertEqual(option["cases"][0]["name"], "CoinDefault")
-        self.assertEqual(option["cases"][0]["label"], "伊薇")
+        self.assertEqual(option["cases"][0]["name"], "YiweiNoE")
+        self.assertEqual(option["cases"][0]["label"], "通用挂机")
 
     def test_profile_override_and_logs_are_explicit(self) -> None:
         case = self.task["option"]["TheatreAFKCharacterProfile"]["cases"][0]
         override = case["pipeline_override"]
         self.assertEqual(override["TheatreAFKProfileEntry"]["next"], ["TheatreAFKCombatSequence"])
         content = override["TheatreAFKEntry"]["focus"]["Node.Action.Succeeded"]["content"]
-        self.assertIn("伊薇", content)
+        self.assertIn("通用挂机", content)
         self.assertIn("血条连续3帧", content)
         self.assertIn("动作链已完成", self.pipeline["TheatreAFKCombatSequence"]["focus"]["Node.Action.Succeeded"]["content"])
 
@@ -182,6 +182,7 @@ class TheatreAfkContractTest(unittest.TestCase):
             expected = set(self.pipeline) - {excluded}
             if profile == "CoinDefault":
                 expected -= {name for name in self.pipeline if "Scene" in name}
+                expected.discard("TheatreAFKOpeningFinalize")
             self.assertEqual(current, expected)
             seen.update(current)
         self.assertEqual(seen, set(self.pipeline))
@@ -199,7 +200,7 @@ class TheatreAfkContractTest(unittest.TestCase):
                 params = node["action"]["param"]
                 self.assertIn(params["custom_action"], {
                     "focus_guard_start", "focus_guard_action", "focus_guard_finalize", "theatre_scene_mouse_hold",
-                    "progress_dungeon_entered",
+                    "progress_dungeon_entered", "skill_input_group_complete",
                 })
                 event = params.get("custom_action_param", {}).get("progress_event")
                 if event:
@@ -209,7 +210,7 @@ class TheatreAfkContractTest(unittest.TestCase):
     def test_profiles_ignore_removed_background_selection(self):
         cases = self.task["option"]["TheatreAFKCharacterProfile"]["cases"]
         self.assertEqual([(case["name"], case["label"]) for case in cases],
-                         [("CoinDefault", "伊薇"), ("YiweiNoE", "伊薇（不持续 E）")])
+                         [("YiweiNoE", "通用挂机"), ("CoinDefault", "伊薇")])
         for profile, fallback in (("CoinDefault", "TheatreAFKPressE"), ("YiweiNoE", "TheatreAFKWaitGo")):
             for background in ("No", "Yes"):
                 with self.subTest(profile=profile, background=background):
@@ -226,7 +227,8 @@ class TheatreAfkContractTest(unittest.TestCase):
 
     def test_switching_back_restores_default_route_and_logs(self):
         current = selected_pipeline(self.pipeline, self.task, "YiweiNoE", "Yes")
-        default = self.task["option"]["TheatreAFKCharacterProfile"]["cases"][0]
+        option = self.task["option"]["TheatreAFKCharacterProfile"]
+        default = next(case for case in option["cases"] if case["name"] == option["default_case"])
         apply_override(current, default["pipeline_override"])
         self.assertEqual(current, selected_pipeline(self.pipeline, self.task, "CoinDefault", "Yes"))
         for name in default["pipeline_override"]:
@@ -244,6 +246,9 @@ class TheatreAfkContractTest(unittest.TestCase):
                 })
                 runner = TheatreGraphRunner(current)
                 runner.enter_first_dungeon()
+                self.assertEqual(runner.actions[-3:], [
+                    "TheatreAFKCombatSequence", "TheatreAFKOpeningFinalize", "TheatreAFKSceneMonitor2",
+                ])
                 offset = len(runner.actions)
                 for index in range(400):
                     runner.step(hud=index % 7 < 3)
@@ -251,7 +256,7 @@ class TheatreAfkContractTest(unittest.TestCase):
                 self.assertEqual(set(runner.actions[offset:]), {"TheatreAFKSceneMonitor2", "TheatreAFKSceneWait2"})
                 for name in ("TheatreAFKEntry", "TheatreAFKCombatSequence"):
                     log = current[name]["focus"]["Node.Action.Succeeded"]["content"]
-                    self.assertIn("伊薇（不持续 E）", log)
+                    self.assertIn("通用挂机", log)
                     self.assertNotIn("E 循环", log)
 
     def test_no_e_go_retries_and_later_dungeons_preserve_one_opening(self):
@@ -274,7 +279,7 @@ class TheatreAfkContractTest(unittest.TestCase):
                     runner.step(hud=False)  # Broken HUD confirmation does not unlock.
                     self.assertEqual(runner.openings, dungeon)
                     self.assertEqual(runner.current, "TheatreAFKRestartMonitor")
-                    for _ in range(6):
+                    for _ in range(7):
                         runner.step(hud=True)
                     self.assertIn(runner.current, {"TheatreAFKInsideMonitor", "TheatreAFKSceneMonitor2"})
                     self.assertEqual(runner.openings, dungeon + 1)
@@ -580,7 +585,17 @@ class TheatreForegroundInputTest(unittest.TestCase):
                         self.send.assert_not_called()
                         self.activate.assert_called_once()
                         self.restore.assert_not_called()
-                        self.execute("TheatreAFKGoClick3Finalize")
+                        selected = selected_pipeline(self.pipeline, self.task, profile)
+                        if profile == "YiweiNoE":
+                            finish = selected["TheatreAFKCombatSequence"]["next"][0]
+                            self.assertEqual(finish, "TheatreAFKOpeningFinalize")
+                            self.assertTrue(focus_restore.SkillInputGroupComplete().run(
+                                self.context, self.argv(finish)
+                            ).success)
+                            self.assertEqual(self.events[-len(expected):], expected)
+                        else:
+                            self.assertNotIn("TheatreAFKOpeningFinalize", reachable_nodes(selected))
+                            self.execute("TheatreAFKGoClick3Finalize")
                         self.assertFalse(focus_restore._skill_input_groups)
                         self.restore.assert_called_once_with(101, (300, 400))
 

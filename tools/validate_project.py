@@ -957,16 +957,30 @@ def main() -> None:
         if not asset.is_file():
             raise SystemExit(f"Missing Theatre scene asset: {asset.relative_to(ROOT)}")
     theatre_profiles = all_options.get("TheatreAFKCharacterProfile", {})
-    theatre_profile_cases = {case["name"]: case for case in theatre_profiles.get("cases", [])}
+    theatre_profile_cases = theatre_profiles.get("cases", [])
     if (
         theatre_profiles.get("type") != "select"
         or theatre_profiles.get("default_case") != "CoinDefault"
-        or set(theatre_profile_cases) != {"CoinDefault", "YiweiNoE"}
+        or [case["name"] for case in theatre_profile_cases] != ["YiweiNoE", "CoinDefault"]
     ):
-        raise SystemExit("Theatre must retain the default Yiwei profile and offer a separate no-E profile")
+        raise SystemExit("Theatre must list the common profile first while keeping Yiwei as default")
+    if pipeline_nodes.get("TheatreAFKOpeningFinalize") != {
+        "recognition": {"type": "DirectHit"},
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "skill_input_group_complete",
+                "custom_action_param": {"restore_delay_ms": 0},
+            },
+        },
+        "rate_limit": 0, "pre_delay": 0, "post_delay": 0,
+        "next": ["TheatreAFKSceneMonitor2"],
+    }:
+        raise SystemExit("Theatre common profile must close the opening group before scene monitoring")
+    theatre_profile_cases = {case["name"]: case for case in theatre_profile_cases}
     for case_name, label, fallback in (
         ("CoinDefault", "伊薇", "TheatreAFKPressE"),
-        ("YiweiNoE", "伊薇（不持续 E）", "TheatreAFKWaitGo"),
+        ("YiweiNoE", "通用挂机", "TheatreAFKWaitGo"),
     ):
         case = theatre_profile_cases[case_name]
         overrides = case.get("pipeline_override", {})
@@ -981,7 +995,7 @@ def main() -> None:
             or {name: set(node) for name, node in overrides.items()} != expected_fields
             or overrides["TheatreAFKProfileEntry"].get("next") != ["TheatreAFKCombatSequence"]
             or overrides["TheatreAFKInsideMonitor"].get("next") != ["TheatreAFKGo", fallback]
-            or (case_name == "YiweiNoE" and overrides["TheatreAFKCombatSequence"].get("next") != ["TheatreAFKSceneMonitor2"])
+            or (case_name == "YiweiNoE" and overrides["TheatreAFKCombatSequence"].get("next") != ["TheatreAFKOpeningFinalize"])
         ):
             raise SystemExit(f"Theatre {case_name} must only select post-Q routing and logs, not change opening/input/clicks")
         if case_name == "CoinDefault":

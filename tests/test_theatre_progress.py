@@ -87,8 +87,9 @@ class TheatreProgressTest(unittest.TestCase):
                     runner.step(hud=False)
                     self.assertFalse(progress_state.snapshot()["theatre_round_armed"])
                     self.assertEqual(runner.openings, dungeon)
-                    for _ in range(6):
+                    for _ in range(7 if profile == "YiweiNoE" else 6):
                         runner.step(hud=True)
+                    self.assertIn(runner.current, {"TheatreAFKInsideMonitor", "TheatreAFKSceneMonitor2"})
                     self.assertTrue(progress_state.snapshot()["theatre_round_armed"])
                     self.assertEqual(runner.openings, dungeon + 1)
                 self.assertEqual(self.logger.call_count, 3)
